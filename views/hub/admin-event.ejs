@@ -122,6 +122,7 @@
             <% if (c.action === 'swap') { %>swap: <%= c.info.to %> takes <%= c.info.position %> from <%= c.info.from %>
             <% } else { %><%= c.action.replace('_', ' ') %>: <%= c.info.person %> <%= c.info.position ? '· ' + c.info.position : '' %><% } %>
             <% if (c.info.override) { %><span class="badge bg-warning text-dark">override</span><% } %>
+            <% if (c.info.recent) { %><span class="badge bg-warning text-dark" title="Prayed within the past month or the next Sunday; no one else was free">served recently</span><% } %>
             <% if (c.actor) { %><span class="text-muted">by <%= c.actor %></span><% } %>
           </li>
         <% }) %>

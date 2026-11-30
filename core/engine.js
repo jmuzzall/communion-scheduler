@@ -161,7 +161,20 @@ function optIn(person, eventId) {
 // ─── Auto-fill ──────────────────────────────────────
 // Fills open slots: active elders, active deacons, inactive elders, then inactive deacons; then people
 // whose preferred campus matches; then whoever has served least across all ministries in the last 12 months.
+// Prayer also rests people: anyone who prayed in the four weeks before, or is down for the next Sunday,
+// is used only if nobody else is free (no back-to-back Sundays).
 const PRIORITY = p => (p.active ? 0 : 2) + (p.office === 'elder' ? 0 : 1);
+const REST_DAYS = { prayer: 28 };
+
+// People serving this ministry within the rest window before the Sunday, or on the Sunday after it.
+function recentlyServing(event) {
+  const days = REST_DAYS[event.ministry];
+  if (!days) return new Set();
+  return new Set(all(`SELECT DISTINCT a.person_id FROM assignments a JOIN ministry_events e ON e.id = a.event_id
+                      JOIN service_days d ON d.id = e.service_day_id
+                      WHERE e.ministry = ? AND e.id != ? AND ((d.date >= ? AND d.date < ?) OR d.date = ?)`,
+  [event.ministry, event.id, cal.addDays(event.date, -days), event.date, cal.addDays(event.date, 7)]).map(r => r.person_id));
+}
 
 function autofill(eventId, actorId = null) {
   const event = getEvent(eventId);
@@ -171,6 +184,7 @@ function autofill(eventId, actorId = null) {
       JOIN ministry_events e ON e.id = a.event_id JOIN service_days d ON d.id = e.service_day_id
       WHERE d.date >= ? GROUP BY a.person_id`, [yearAgo]).map(r => [r.person_id, r.c]));
   const people = all('SELECT * FROM people').filter(p => isEligible(p, event.ministry));
+  const resting = recentlyServing(event);
   const added = [];
 
   // Fill the campus with fewer interested people first, so Herndon officers aren't used up by McLean slots.
@@ -187,6 +201,7 @@ function autofill(eventId, actorId = null) {
           if (awayStatus(p.id, event.service_day_id, event.ministry).blocked) return false;
           return !dayAssignments(p.id, event.service_day_id).some(a => positionsClash(a, slot));
         }).sort((a, b) =>
+          ((resting.has(a.id) ? 1 : 0) - (resting.has(b.id) ? 1 : 0)) ||
           (PRIORITY(a) - PRIORITY(b)) ||
           ((campusOf(a) === slot.campus ? 0 : 1) - (campusOf(b) === slot.campus ? 0 : 1)) ||
           ((counts[a.id] || 0) - (counts[b.id] || 0)) ||
@@ -194,7 +209,7 @@ function autofill(eventId, actorId = null) {
         const chosen = candidates[0];
         if (!chosen) break;
         run("INSERT INTO assignments (event_id, position_id, person_id, type) VALUES (?,?,?,'auto')", [event.id, slot.id, chosen.id]);
-        logChange(event.id, lastId(), actorId, 'autofill', { person: chosen.name, position: describePosition(slot) });
+        logChange(event.id, lastId(), actorId, 'autofill', { person: chosen.name, position: describePosition(slot), recent: resting.has(chosen.id) || undefined });
         takenToday.add(chosen.id);
         counts[chosen.id] = (counts[chosen.id] || 0) + 1;
         added.push({ person: chosen, position: slot });
