@@ -1,5 +1,7 @@
-// When STAGING_ALLOWED_EMAILS is set (comma-separated), the app is a test copy holding real
-// roster data: only listed people may sign in, and email goes only to them.
+// The test copy holds real roster data, so only listed testers may sign in and email goes only to them.
+// It counts as staging when STAGING_ALLOWED_EMAILS is set (comma-separated) OR the Fly app's name
+// contains "staging". The second rule makes it fail closed: if the tester list is ever removed from the
+// staging app, nobody can sign in and no email is sent, instead of everyone on the roster being emailed.
 function allowedEmails() {
   return (process.env.STAGING_ALLOWED_EMAILS || '')
     .split(',')
@@ -7,8 +9,12 @@ function allowedEmails() {
     .filter(Boolean);
 }
 
+function isStagingApp() {
+  return /staging/i.test(process.env.FLY_APP_NAME || '');
+}
+
 function isStaging() {
-  return allowedEmails().length > 0;
+  return allowedEmails().length > 0 || isStagingApp();
 }
 
 function isAllowed(email) {
@@ -21,4 +27,4 @@ function filterRecipients(to) {
   return list.map(e => e.trim()).filter(Boolean).filter(isAllowed);
 }
 
-module.exports = { isStaging, isAllowed, filterRecipients };
+module.exports = { isStaging, isStagingApp, isAllowed, filterRecipients, allowedEmails };

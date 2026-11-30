@@ -79,11 +79,18 @@ function getTransporter() {
 
 async function sendEmail(to, subject, html, text) {
   if (staging.isStaging()) {
-    const allowed = staging.filterRecipients(to);
+    const all = String(to || '').split(',').map(e => e.trim()).filter(Boolean);
+    const allowed = staging.filterRecipients(all);
+    if (!staging.allowedEmails().length) {
+      console.log(`[Staging] Email "${subject}" not sent: the tester list (STAGING_ALLOWED_EMAILS) is empty`);
+      return { success: true, suppressed: true };
+    }
     if (!allowed.length) {
       console.log(`[Staging] Email "${subject}" not sent: no tester among recipients`);
       return { success: true, suppressed: true };
     }
+    const held = all.length - allowed.length;
+    console.log(`[Staging] Email "${subject}" sending to ${allowed.join(', ')}${held ? ` (${held} non-tester${held === 1 ? '' : 's'} held back)` : ''}`);
     to = allowed.join(', ');
   }
   if (graphConfigured()) {
