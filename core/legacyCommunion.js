@@ -49,13 +49,17 @@ function convertCommunion(target, source, rows) {
     target.run('INSERT OR IGNORE INTO service_days (date) VALUES (?)', [cd.date]);
     const dayId = one('SELECT id FROM service_days WHERE date = ?', [cd.date]).id;
     const existing = one("SELECT id FROM ministry_events WHERE ministry = 'communion' AND kind = 'regular' AND service_day_id = ?", [dayId]);
-    const status = ['assigned', 'completed'].includes(cd.status) ? 'filled' : 'upcoming';
+    // An old "assigned" date means the old app already ran its auto-assign, not that every slot is taken.
+    // Bring it in open for sign-up and marked as auto-filled, so the new app doesn't run it again and email
+    // people on its own; staff can run it from the schedule page. The status is corrected once slots are known.
+    const ranAutofill = ['assigned', 'completed'].includes(cd.status);
     if (existing) {
-      if (status === 'filled') target.run("UPDATE ministry_events SET status = 'filled' WHERE id = ?", [existing.id]);
+      if (ranAutofill) target.run("UPDATE ministry_events SET autofilled_at = COALESCE(autofilled_at, datetime('now')) WHERE id = ?", [existing.id]);
       eventFor[cd.id] = existing.id;
       continue;
     }
-    target.run("INSERT INTO ministry_events (ministry, service_day_id, kind, status) VALUES ('communion', ?, 'regular', ?)", [dayId, status]);
+    target.run(`INSERT INTO ministry_events (ministry, service_day_id, kind, status, autofilled_at)
+                VALUES ('communion', ?, 'regular', 'upcoming', ${ranAutofill ? "datetime('now')" : 'NULL'})`, [dayId]);
     eventFor[cd.id] = insertId();
     report.events++;
   }

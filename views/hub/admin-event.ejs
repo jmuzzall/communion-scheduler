@@ -12,7 +12,9 @@
         <% } else if (event.kind === 'special') { %>
           <%= open ? 'Sign-up is open.' : 'Sign-up is closed.' %> Fill any gaps here.
         <% } else { %>
-          <%= event.status === 'filled' ? 'Filled. Sign-up is closed; swaps and staff changes still work.' : (open ? `Open for sign-up. Auto-fill runs ${autofillOn}.` : 'Not open for sign-up yet.') %>
+          <% if (event.status === 'filled') { %>Every slot is filled, so sign-up is closed. Swaps and staff changes still work.
+          <% } else if (event.autofilled_at) { %>Auto-fill has run but some slots are still open. Sign-up stays open until Sunday; you can run auto-fill again or assign people below.
+          <% } else { %><%= open ? `Open for sign-up. Auto-fill runs ${autofillOn}.` : 'Not open for sign-up yet.' %><% } %>
         <% } %>
       </p>
     </div>

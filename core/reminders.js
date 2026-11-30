@@ -19,18 +19,72 @@ function markSent(personId, ref, kind) {
   run('INSERT OR IGNORE INTO reminder_log (person_id, ref, kind) VALUES (?,?,?)', [personId, ref, kind]);
 }
 
+// Runs once per Sunday (autofilled_at marks it done). If slots are still open afterwards, sign-up stays
+// open until the day and staff get one email listing what's short.
 async function runAutofills(now) {
   for (const ministry of SIGNUP_MINISTRIES) {
     const due = all(`SELECT e.id, d.date FROM ministry_events e JOIN service_days d ON d.id = e.service_day_id
-                     WHERE e.ministry = ? AND e.kind = 'regular' AND e.status = 'upcoming' AND d.date > ?`, [ministry, now.date])
+                     WHERE e.ministry = ? AND e.kind = 'regular' AND e.status = 'upcoming' AND e.autofilled_at IS NULL AND d.date > ?`,
+    [ministry, now.date])
       .filter(e => {
         const fillOn = cal.autofillDate(e.date);
         return now.date > fillOn || (now.date === fillOn && now.hour >= AUTOFILL_HOUR);
       });
     for (const e of due) {
-      const { event, added } = engine.autofill(e.id);
-      console.log(`[Auto-fill] ${MINISTRY_NAMES[ministry]} ${event.date}: ${added.length} assigned`);
+      const { event, added, stillOpen } = engine.autofill(e.id);
+      console.log(`[Auto-fill] ${MINISTRY_NAMES[ministry]} ${event.date}: ${added.length} assigned, ${stillOpen} still open`);
       await engine.sendAssignmentNotices(event, added);
+      await autofillResults(event, added, stillOpen);
+    }
+  }
+}
+
+// ── Who hears about auto-fill results ──────────────────────
+// Per ministry, staff can list addresses that get a summary every time auto-fill runs (scheduled or by hand).
+function autofillRecipients(ministry) {
+  const row = get('SELECT value FROM meta WHERE key = ?', [`autofill_results_${ministry}`]);
+  return require('./duty').parseEmails(row ? row.value : '');
+}
+
+function setAutofillRecipients(ministry, text) {
+  const list = require('./duty').parseEmails(text);
+  run('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [`autofill_results_${ministry}`, list.join(', ')]);
+  return list;
+}
+
+// After any auto-fill: a summary to the ministry's results list, and, if slots are still open, a shortfall
+// email to staff who aren't already on that list.
+async function autofillResults(event, added, stillOpen) {
+  const { emailAddress } = require('./notify');
+  const name = MINISTRY_NAMES[event.ministry];
+  const short = engine.eventSlots(event).filter(s => s.open > 0).map(s => `${engine.describePosition(s)}: ${s.open} open`);
+  const assignedLines = added.map(a => `${a.person.name}: ${engine.describePosition(a.position)}`);
+  const resultsTo = autofillRecipients(event.ministry);
+
+  if (resultsTo.length) {
+    const subject = `Auto-fill results: ${name} on ${cal.formatDay(event.date)}${stillOpen ? ` (${stillOpen} still open)` : ''}`;
+    const paragraphs = [
+      `Auto-fill ran for ${name.toLowerCase()} on ${cal.formatLongDay(event.date)}.`,
+      added.length ? `Assigned (${added.length}):\n${assignedLines.join('\n')}` : 'No one new was assigned.',
+      stillOpen ? `Still open (${stillOpen}):\n${short.join('\n')}\n\nSign-up stays open until Sunday.` : 'Every slot is now filled.',
+    ];
+    for (const addr of resultsTo) {
+      const person = get('SELECT * FROM people WHERE lower(email) = ?', [addr]);
+      if (person && !person.notify_email) continue;
+      await emailAddress(addr, subject, paragraphs, { url: `${appUrl()}/${event.ministry}/${event.id}`, label: 'View the Sunday' });
+    }
+  }
+
+  if (stillOpen) {
+    const { emailPerson } = require('./notify');
+    const staff = all(`SELECT DISTINCT p.* FROM people p JOIN role_grants r ON r.person_id = p.id
+                       WHERE r.role IN ('staff','super') AND p.notify_email = 1`).filter(s => !resultsTo.includes(s.email.toLowerCase()));
+    for (const s of staff) {
+      await emailPerson(s, `${name} on ${cal.formatDay(event.date)}: ${stillOpen} slot${stillOpen === 1 ? '' : 's'} still open after auto-fill`, [
+        `Auto-fill assigned ${added.length} ${added.length === 1 ? 'person' : 'people'} for ${name.toLowerCase()} on ${cal.formatLongDay(event.date)}, but ran out of available officers.`,
+        short.join('\n'),
+        'Sign-up stays open until Sunday. You can also assign people from the schedule page.',
+      ], { url: `${appUrl()}/admin/${event.ministry}/${event.id}`, label: 'Open the schedule' });
     }
   }
 }
@@ -124,6 +178,7 @@ async function tick() {
     cal.ensureWeeklyEvents('prayer', 15);
     const duty = require('./duty');
     duty.archiveFinishedSeasons();
+    engine.syncFilledStatus();
     await runAutofills(now);
     await personalReminders(now);
     await require('./customReminders').runRules(now);
@@ -143,4 +198,7 @@ function startReminders() {
   console.log('[Reminders] Checking every 15 minutes (Eastern time)');
 }
 
-module.exports = { startReminders, tick, runAutofills, personalReminders, twoWeekNudges, monthlyDigest, SIGNUP_MINISTRIES };
+module.exports = {
+  startReminders, tick, runAutofills, personalReminders, twoWeekNudges, monthlyDigest, SIGNUP_MINISTRIES,
+  autofillResults, autofillRecipients, setAutofillRecipients,
+};

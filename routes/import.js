@@ -38,6 +38,7 @@ function importer(kind) {
           : convertElection(target, source, rawRows, cal.todayIso()));
         run('INSERT INTO audit_log (actor_person_id, action, details) VALUES (?,?,?)',
           [req.person.id, `import_${kind}`, JSON.stringify({ file: req.file.originalname, ...report, peopleCreated: report.peopleCreated.length })]);
+        require('../core/engine').syncFilledStatus(); // an imported date is closed only if every slot is taken
         req.session.importResult = { kind, file: req.file.originalname, report };
         res.redirect('/admin/import');
       } catch (e) {

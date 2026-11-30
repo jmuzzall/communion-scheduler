@@ -11,7 +11,7 @@
       <a href="/admin/<%= ministry %>/reminders" class="btn btn-outline-primary btn-sm"><i class="bi bi-bell"></i> Reminders</a>
     <% } %>
   </div>
-  <p class="text-muted">Sign-up opens automatically three months ahead. Open slots are filled automatically on the Friday of the week before each Sunday.</p>
+  <p class="text-muted">Sign-up opens automatically three months ahead. Open slots are filled automatically on the Friday of the week before each Sunday, and the people chosen are emailed. If there aren't enough available officers, sign-up stays open until Sunday and staff are emailed the gaps.</p>
 
   <div class="table-responsive">
     <table class="table table-hover align-middle bg-white shadow-sm">
@@ -24,8 +24,8 @@
               <span class="<%= !e.past && e.filled < e.needed ? 'text-danger fw-bold' : '' %>"><%= e.filled %> / <%= e.needed %></span>
               <% if (e.covers.length) { %><span class="badge covered ms-1"><%= e.covers.join(', ') %></span><% } %>
             </td>
-            <td><%= e.past ? 'Past' : (e.status === 'filled' ? 'Filled, sign-up closed' : (e.open ? 'Open for sign-up' : 'Not open yet')) %></td>
-            <td class="small"><%= e.status === 'filled' || e.past ? '—' : e.autofillOn %></td>
+            <td><%= e.past ? 'Past' : (e.status === 'filled' ? 'Full, sign-up closed' : (e.open ? 'Open for sign-up' : 'Not open yet')) %></td>
+            <td class="small"><%= e.past || e.status === 'filled' ? '—' : (e.autofilled_at ? 'Ran, still short' : e.autofillOn) %></td>
             <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/admin/<%= ministry %>/<%= e.id %>">Open</a></td>
           </tr>
         <% }) %>

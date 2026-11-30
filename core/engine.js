@@ -200,9 +200,37 @@ function autofill(eventId, actorId = null) {
         added.push({ person: chosen, position: slot });
       }
     }
-    run("UPDATE ministry_events SET status = 'filled' WHERE id = ?", [event.id]);
+    // Close sign-up only when every slot is taken; otherwise it stays open until the day.
+    run("UPDATE ministry_events SET autofilled_at = datetime('now') WHERE id = ?", [event.id]);
   });
-  return { event, added };
+  const stillOpen = openSlotTotal(event);
+  setFilledStatus(event, stillOpen);
+  return { event, added, stillOpen };
+}
+
+function openSlotTotal(event) {
+  return eventSlots(event).reduce((n, s) => n + (s.covered ? 0 : s.open), 0);
+}
+
+function setFilledStatus(event, open) {
+  run('UPDATE ministry_events SET status = ? WHERE id = ?', [open > 0 ? 'upcoming' : 'filled', event.id]);
+}
+
+// Keeps a Sunday's status honest after changes: a "filled" Sunday with open slots reopens for sign-up
+// (a staff removal, or an old status brought over on import), and an auto-filled Sunday that is now
+// full closes. Only upcoming communion and prayer Sundays; duty uses seasons.
+function syncFilledStatus() {
+  const today = cal.todayIso();
+  const events = all(`SELECT e.*, d.date FROM ministry_events e JOIN service_days d ON d.id = e.service_day_id
+                      WHERE e.kind = 'regular' AND d.date > ? AND e.ministry NOT IN (${SEASON_MINISTRIES.map(() => '?').join(',')})`,
+  [today, ...SEASON_MINISTRIES]);
+  const reopened = [];
+  for (const e of events) {
+    const open = openSlotTotal(e);
+    if (e.status === 'filled' && open > 0) { setFilledStatus(e, open); reopened.push(e); }
+    else if (e.status === 'upcoming' && e.autofilled_at && open === 0) setFilledStatus(e, 0);
+  }
+  return reopened;
 }
 
 async function sendAssignmentNotices(event, added) {
@@ -454,6 +482,6 @@ function upcomingFor(personId, fromIso, toIso) {
 module.exports = {
   SIGNUP_WINDOW_MONTHS, SEASON_MINISTRIES, VISIBLE_SQL, positionsClash, describePosition, getEvent, eventPositions, eventSlots, eventAssignments,
   dayAssignments, awayStatus, isOpen, upcomingEvents, signupProblem, claim, withdraw, optIn,
-  autofill, sendAssignmentNotices, staffAssign, staffRemove, coverSlots, uncoverSlot,
+  autofill, openSlotTotal, syncFilledStatus, sendAssignmentNotices, staffAssign, staffRemove, coverSlots, uncoverSlot,
   swapCandidates, proposeSwap, acceptSwap, declineSwap, cancelSwap, swapsFor, upcomingFor, assignmentDetail,
 };

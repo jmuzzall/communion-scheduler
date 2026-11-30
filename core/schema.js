@@ -118,6 +118,11 @@ function initCoreSchema(db) {
     FOREIGN KEY (service_day_id) REFERENCES service_days(id),
     FOREIGN KEY (season_id) REFERENCES seasons(id)
   )`);
+  // When auto-fill ran for the Sunday. 'filled' now means every slot is taken; a Sunday auto-filled
+  // with gaps stays open for sign-up until the day.
+  if (!tableColumns(db, 'ministry_events').includes('autofilled_at')) {
+    db.run('ALTER TABLE ministry_events ADD COLUMN autofilled_at TEXT');
+  }
 
   db.run(`CREATE TABLE IF NOT EXISTS positions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,7 +1,7 @@
 // Staff and coordinator schedule pages for a sign-up ministry, mounted at /admin/<ministry>.
 const express = require('express');
 const ExcelJS = require('exceljs');
-const { get, all } = require('../db');
+const { get, all, run } = require('../db');
 const { requireStaffFor } = require('../core/auth');
 const engine = require('../core/engine');
 const cal = require('../core/calendar');
@@ -24,8 +24,15 @@ function mountReminderRoutes(router, ministry, name, back) {
   router.get('/reminders', (req, res) => {
     res.render('hub/admin-reminders', {
       page: 'schedule', ministry, name, rules: reminders.listRules(ministry), maxRules: reminders.MAX_RULES,
+      autofillTo: require('../core/reminders').autofillRecipients(ministry).join(', '),
       success: req.query.success || null, error: req.query.error || null,
     });
+  });
+
+  router.post('/reminders/autofill-results', (req, res) => {
+    const list = require('../core/reminders').setAutofillRecipients(ministry, req.body.emails);
+    run('INSERT INTO audit_log (actor_person_id, action, details) VALUES (?,?,?)', [req.person.id, 'autofill_results_list', JSON.stringify({ ministry, count: list.length })]);
+    back(res, '/reminders', 'success', list.length ? `Auto-fill results will be emailed to ${list.join(', ')}.` : 'Nobody extra will get auto-fill results.');
   });
 
   router.get('/reminders/new', (req, res) => {
@@ -140,6 +147,7 @@ function adminScheduleRouter(ministry) {
     const path = `/${req.params.eventId}`;
     const result = engine.staffAssign(req.person, req.params.eventId, req.body.position_id, req.body.person_id, req.body.allow_conflict === 'on');
     if (result.error) return back(res, path, 'error', result.error);
+    engine.syncFilledStatus();
     back(res, path, 'success', result.warning ? `Assigned. ${result.warning}` : 'Assigned.');
   });
 
@@ -157,6 +165,7 @@ function adminScheduleRouter(ministry) {
         affected: result.affected.map(a => ({ name: a.person_name, label: engine.describePosition(result.positions.find(p => p.id === a.position_id)) })),
       });
     }
+    engine.syncFilledStatus();
     back(res, path, 'success', `${result.count} slot${result.count === 1 ? '' : 's'} marked covered.${result.removed ? ` ${result.removed} ${result.removed === 1 ? 'person was' : 'people were'} taken off and emailed.` : ''}`);
   });
 
@@ -164,6 +173,7 @@ function adminScheduleRouter(ministry) {
     const path = `/${req.params.eventId}`;
     const result = engine.uncoverSlot(req.person, req.params.eventId, req.params.positionId);
     if (result.error) return back(res, path, 'error', result.error);
+    engine.syncFilledStatus();
     back(res, path, 'success', 'Cover removed. The slot is open for sign-up again.');
   });
 
@@ -172,6 +182,7 @@ function adminScheduleRouter(ministry) {
     const result = engine.staffRemove(req.person, req.params.assignmentId);
     const path = a ? `/${a.event_id}` : '';
     if (result.error) return back(res, path, 'error', result.error);
+    engine.syncFilledStatus();
     back(res, path, 'success', `${result.name} removed.`);
   });
 
@@ -180,9 +191,12 @@ function adminScheduleRouter(ministry) {
     const event = engine.getEvent(req.params.eventId);
     if (!event || event.ministry !== ministry || event.date <= cal.todayIso()) return back(res, path, 'error', 'Only upcoming Sundays can be auto-filled.');
     if (event.kind !== 'regular' || engine.SEASON_MINISTRIES.includes(ministry)) return back(res, path, 'error', 'This schedule is not auto-filled.');
-    const { added } = engine.autofill(event.id, req.person.id);
+    const { added, stillOpen } = engine.autofill(event.id, req.person.id);
     if (req.body.notify === 'on') await engine.sendAssignmentNotices(event, added);
-    back(res, path, 'success', `Auto-fill assigned ${added.length} ${added.length === 1 ? 'person' : 'people'}. Sign-up for this Sunday is now closed.`);
+    await require('../core/reminders').autofillResults(event, added, stillOpen);
+    const who = `Auto-fill assigned ${added.length} ${added.length === 1 ? 'person' : 'people'}.`;
+    if (stillOpen) return back(res, path, 'error', `${who} ${stillOpen} slot${stillOpen === 1 ? ' is' : 's are'} still open: there weren't enough available officers. Sign-up stays open until Sunday.`);
+    back(res, path, 'success', `${who} Every slot is filled, so sign-up for this Sunday is closed.`);
   });
 
   router.get('/:eventId(\\d+)/export.xlsx', async (req, res) => {
