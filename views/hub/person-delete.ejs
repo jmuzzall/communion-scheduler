@@ -1,0 +1,77 @@
+<%- include('../partials/head', { title: 'Delete or Merge Person' }) %>
+<%- include('navbar') %>
+<% const p = plan.person; %>
+
+<div class="container mt-4 mb-5" style="max-width:820px;">
+  <a href="/admin/people/<%= p.id %>/edit" class="small"><i class="bi bi-arrow-left"></i> Back to <%= p.name %></a>
+  <h2 class="mt-2 mb-1">Remove <%= p.name %></h2>
+  <p class="text-muted"><%= p.email %> · <%= p.office === 'none' ? 'No office' : p.office.charAt(0).toUpperCase() + p.office.slice(1) %> · <%= p.active ? 'Active' : 'Inactive' %> · <%= p.home_campus %></p>
+  <% if (error) { %><div class="alert alert-danger"><%= error %></div><% } %>
+
+  <% if (plan.blocked) { %>
+    <div class="alert alert-warning"><i class="bi bi-lock"></i> <%= plan.blocked %></div>
+  <% } else { %>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-bold">What they have now</div>
+    <div class="card-body small">
+      <ul class="mb-0">
+        <li><strong><%= plan.upcoming.length %></strong> upcoming assignment<%= plan.upcoming.length === 1 ? '' : 's' %><% if (plan.upcoming.length) { %>:
+          <ul><% plan.upcoming.forEach(a => { %><li><%= a.label %></li><% }) %></ul><% } %></li>
+        <li><strong><%= plan.pastCount %></strong> past assignment<%= plan.pastCount === 1 ? '' : 's' %> (serving history)</li>
+        <li><strong><%= plan.pendingSwaps %></strong> pending swap<%= plan.pendingSwaps === 1 ? '' : 's' %>, <strong><%= plan.awayDays %></strong> away day<%= plan.awayDays === 1 ? '' : 's' %></li>
+        <% if (plan.roles.length) { %><li>Access: <%= plan.roles.join(', ') %></li><% } %>
+      </ul>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-md-6">
+      <div class="card border-0 shadow-sm h-100 border-start border-4" style="border-color:#C5963A !important;">
+        <div class="card-body">
+          <h5><i class="bi bi-people"></i> Duplicate? Merge</h5>
+          <p class="small text-muted">For the same person entered twice. Everything above moves to the record you keep, then this one is removed. Nothing is lost.</p>
+          <form method="POST" action="/admin/people/<%= p.id %>/merge">
+            <label class="form-label small fw-bold" for="into">Keep this record</label>
+            <select id="into" name="into" class="form-select mb-2" required>
+              <option value="">Choose…</option>
+              <% if (likely.length) { %>
+                <optgroup label="Likely duplicates">
+                  <% likely.forEach(o => { %><option value="<%= o.id %>"><%= o.name %> · <%= o.email %></option><% }) %>
+                </optgroup>
+              <% } %>
+              <optgroup label="Everyone">
+                <% others.forEach(o => { %><option value="<%= o.id %>"><%= o.name %> · <%= o.email %></option><% }) %>
+              </optgroup>
+            </select>
+            <div class="form-check mb-3">
+              <input class="form-check-input" type="checkbox" id="mergeConfirm" name="confirm" value="yes" required>
+              <label class="form-check-label small" for="mergeConfirm">Move everything to that record and remove <%= p.email %>. This can't be undone.</label>
+            </div>
+            <button class="btn btn-gold w-100">Merge into selected</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card border-0 shadow-sm h-100 border-start border-4 border-danger">
+        <div class="card-body">
+          <h5 class="text-danger"><i class="bi bi-person-x"></i> Left the church? Delete</h5>
+          <p class="small text-muted">Removes <%= p.name %> and their assignments, blackouts and swaps. Upcoming slots open up and you'll get the list to refill. Their past serving history is removed too.</p>
+          <p class="small text-muted">To keep their history instead, set their Status to Inactive on the edit page<%= p.office === 'deacon' ? ' (inactive deacons stay on communion) or mark them excused from duty' : '' %>.</p>
+          <form method="POST" action="/admin/people/<%= p.id %>/delete">
+            <div class="form-check mb-3">
+              <input class="form-check-input" type="checkbox" id="deleteConfirm" name="confirm" value="yes" required>
+              <label class="form-check-label small" for="deleteConfirm">Permanently delete <%= p.name %>. This can't be undone.</label>
+            </div>
+            <button class="btn btn-danger w-100">Delete <%= p.name %></button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="small text-muted mt-3 mb-0">If they're still in your roster file, remove them there too; otherwise the next roster import adds them back.</p>
+  <% } %>
+</div>
+
+<%- include('../partials/footer') %>

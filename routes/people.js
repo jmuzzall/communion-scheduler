@@ -140,6 +140,42 @@ router.post('/new', (req, res) => {
   res.redirect(savedMessage(name, null, ex, id));
 });
 
+// ── Delete or merge ─────────────────────────────────
+const peopleAdmin = require('../core/peopleAdmin');
+
+router.get('/:id(\\d+)/delete', (req, res) => {
+  const plan = peopleAdmin.deletePlan(req.params.id, req.person);
+  if (!plan) return back(res, 'error', 'That person was not found.');
+  const others = all('SELECT id, name, email, office FROM people WHERE id != ? ORDER BY name', [plan.person.id]);
+  // Suggest likely duplicates first: same name, or same email name before the @
+  const local = e => String(e).split('@')[0].toLowerCase().replace(/[^a-z]/g, '');
+  const likely = others.filter(o => o.name.toLowerCase() === plan.person.name.toLowerCase() || local(o.email) === local(plan.person.email));
+  res.render('hub/person-delete', { page: 'people', plan, others, likely, error: req.query.error || null });
+});
+
+router.post('/:id(\\d+)/delete', (req, res) => {
+  if (req.body.confirm !== 'yes') return res.redirect(`/admin/people/${req.params.id}/delete?error=` + encodeURIComponent('Tick the box to confirm.'));
+  const r = peopleAdmin.deletePerson(req.person, req.params.id);
+  if (r.error) return res.redirect(`/admin/people/${req.params.id}/delete?error=` + encodeURIComponent(r.error));
+  const msg = `${r.name} was deleted. If they're still in your roster file, remove them there too, or the next import adds them back.`;
+  const warning = r.upcoming.length ? `These now need someone: ${r.upcoming.map(a => a.label).join('; ')}.` : null;
+  res.redirect('/admin/people?success=' + encodeURIComponent(msg) + (warning ? '&warning=' + encodeURIComponent(warning) : ''));
+});
+
+router.post('/:id(\\d+)/merge', (req, res) => {
+  const fail = msg => res.redirect(`/admin/people/${req.params.id}/delete?error=` + encodeURIComponent(msg));
+  if (req.body.confirm !== 'yes') return fail('Tick the box to confirm.');
+  const r = peopleAdmin.mergePeople(req.person, Number(req.params.id), Number(req.body.into));
+  if (r.error) return fail(r.error);
+  const m = r.moved;
+  const parts = [`${m.assignments} assignment${m.assignments === 1 ? '' : 's'}`, `${m.awayDays} away day${m.awayDays === 1 ? '' : 's'}`];
+  if (m.swaps) parts.push(`${m.swaps} swap${m.swaps === 1 ? '' : 's'}`);
+  let msg = `Merged ${r.from.name} (${r.from.email}) into ${r.into.name} (${r.into.email}): moved ${parts.join(', ')}.`;
+  if (m.duplicateSlots) msg += ` ${m.duplicateSlots} slot${m.duplicateSlots === 1 ? ' was' : 's were'} already held by ${r.into.name} and dropped.`;
+  msg += ` If ${r.from.email} is in your roster file, remove that row, or the next import adds it back.`;
+  res.redirect('/admin/people?success=' + encodeURIComponent(msg));
+});
+
 router.get('/:id/edit', (req, res) => {
   const p = get('SELECT * FROM people WHERE id = ?', [req.params.id]);
   if (!p) return back(res, 'error', 'That person was not found.');

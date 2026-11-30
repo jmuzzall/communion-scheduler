@@ -71,6 +71,12 @@
       </form>
     </div>
   </div>
+  <% if (!adding) { %>
+    <div class="d-flex justify-content-between align-items-center mt-3 small">
+      <span class="text-muted">Left the church, or entered twice?</span>
+      <a href="/admin/people/<%= p.id %>/delete" class="btn btn-sm btn-outline-danger"><i class="bi bi-person-x"></i> Delete or merge</a>
+    </div>
+  <% } %>
 </div>
 
 <%- include('../partials/footer') %>
