@@ -243,6 +243,15 @@ function initCoreSchema(db) {
     created_at TEXT DEFAULT (datetime('now'))
   )`);
 
+  // Signed-in sessions (see core/sessionStore.js)
+  db.run(`CREATE TABLE IF NOT EXISTS sessions (
+    sid TEXT PRIMARY KEY,
+    person_id INTEGER,
+    sess TEXT NOT NULL,
+    expires INTEGER NOT NULL
+  )`);
+  db.run('CREATE INDEX IF NOT EXISTS sessions_person ON sessions(person_id)');
+
   // Communion and prayer reminders before each Sunday, set by staff (days before, send time, subject, message)
   db.run(`CREATE TABLE IF NOT EXISTS reminder_rules (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -21,7 +21,7 @@
     <div class="d-flex gap-2">
       <a class="btn btn-outline-primary" href="/admin/<%= ministry %>/<%= event.id %>/export.xlsx"><i class="bi bi-file-earmark-excel"></i> Export</a>
       <% if (allowAutofill && event.status !== 'filled') { %>
-        <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/autofill" class="d-flex align-items-center gap-2">
+        <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/autofill" class="d-flex align-items-center gap-2"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <label class="small"><input type="checkbox" name="notify" class="form-check-input" checked> Email people assigned</label>
           <button class="btn btn-gold"><i class="bi bi-magic"></i> Auto-fill now</button>
         </form>
@@ -40,7 +40,7 @@
           <div class="card-body">
             <% if (slot.covered) { %>
               <p class="mb-2"><span class="badge covered"><%= slot.covered %> <%= ministry === 'prayer' ? 'praying' : 'covering' %></span></p>
-              <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/uncover/<%= slot.id %>">
+              <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/uncover/<%= slot.id %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <button class="btn btn-sm btn-outline-secondary">Remove cover</button>
               </form>
             <% } else { %>
@@ -50,13 +50,13 @@
               <div class="slot-badge">
                 <%= a.person_name %>
                 <span class="badge bg-light text-dark border ms-1" style="font-size:.65rem;"><%= a.type %></span>
-                <form method="POST" action="/admin/<%= ministry %>/remove/<%= a.id %>" class="d-inline">
+                <form method="POST" action="/admin/<%= ministry %>/remove/<%= a.id %>" class="d-inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
                   <button class="btn btn-link btn-sm text-danger p-0 ms-1" aria-label="Remove <%= a.person_name %>"><i class="bi bi-x-circle"></i></button>
                 </form>
               </div>
             <% }) %>
             <% if (slot.open) { %>
-              <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/assign" class="mt-2">
+              <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/assign" class="mt-2"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <input type="hidden" name="position_id" value="<%= slot.id %>">
                 <div class="input-group input-group-sm">
                   <label class="visually-hidden" for="add-<%= slot.id %>">Add person</label>
@@ -82,7 +82,7 @@
       <div class="card-header bg-white fw-bold"><i class="bi bi-person-check"></i> A pastor is praying this Sunday</div>
       <div class="card-body">
         <p class="small text-muted">Covered slots disappear from sign-up, auto-fill and reminder emails, and elders see who's praying. Anyone already signed up for a covered slot is taken off and emailed; you'll confirm first.</p>
-        <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/cover">
+        <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/cover"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <div class="row g-3 align-items-end">
             <div class="col-md-4">
               <label class="form-label small" for="coveredBy">Who's praying</label>

@@ -8,7 +8,7 @@
       <p class="text-muted small mb-0">Create the first administrator account. After this, this page closes.</p>
     </div>
     <% if (error) { %><div class="alert alert-danger"><%= error %></div><% } %>
-    <form method="POST" action="/setup">
+    <form method="POST" action="/setup"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="token" value="<%= token %>">
       <div class="mb-3">
         <label class="form-label" for="setupName">Your name</label>

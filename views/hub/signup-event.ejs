@@ -12,7 +12,7 @@
   <% if (confirm) { %>
     <div class="alert alert-warning">
       <strong><%= confirm.warning %></strong> You can serve both if you'd like.
-      <form method="POST" action="<%= base %>/<%= event.id %>/claim" class="d-inline ms-2">
+      <form method="POST" action="<%= base %>/<%= event.id %>/claim" class="d-inline ms-2"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <input type="hidden" name="position_id" value="<%= confirm.positionId %>">
         <input type="hidden" name="confirm_overlap" value="1">
         <button class="btn btn-sm btn-gold">Sign up for both</button>
@@ -24,7 +24,7 @@
   <% if (away.blocked && open) { %>
     <div class="alert alert-secondary">
       You marked this Sunday away<%= away.reason ? ` (${away.reason})` : '' %>.
-      <form method="POST" action="<%= base %>/<%= event.id %>/opt-in" class="d-inline ms-2">
+      <form method="POST" action="<%= base %>/<%= event.id %>/opt-in" class="d-inline ms-2"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <button class="btn btn-sm btn-outline-primary">I can serve <%= name.toLowerCase() %> this Sunday</button>
       </form>
     </div>
@@ -50,7 +50,7 @@
             <% } else if (slot.myAssignment) { %>
               <span class="badge bg-success">Signed up</span>
               <% if (open && slot.myAssignment.type === 'voluntary') { %>
-                <form method="POST" action="<%= base %>/withdraw/<%= slot.myAssignment.id %>" class="d-inline ms-1">
+                <form method="POST" action="<%= base %>/withdraw/<%= slot.myAssignment.id %>" class="d-inline ms-1"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
                   <button class="btn btn-sm btn-outline-danger">Withdraw</button>
                 </form>
               <% } else { %>
@@ -66,7 +66,7 @@
               <span class="badge bg-secondary">Full</span>
             <% } else { %>
               <% if (slot.overlapWith) { %><span class="small text-warning me-1" title="Same time as another duty">Also <%= slot.overlapWith %></span><% } %>
-              <form method="POST" action="<%= base %>/<%= event.id %>/claim" class="d-inline">
+              <form method="POST" action="<%= base %>/<%= event.id %>/claim" class="d-inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <input type="hidden" name="position_id" value="<%= slot.id %>">
                 <button class="btn btn-sm btn-gold">Sign up</button>
               </form>

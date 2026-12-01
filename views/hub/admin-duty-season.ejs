@@ -12,12 +12,12 @@
     <div class="d-flex gap-2">
       <a class="btn btn-outline-primary" href="/admin/duty/seasons/<%= season.id %>/export.xlsx"><i class="bi bi-file-earmark-excel"></i> Export</a>
       <% if (['collecting', 'draft'].includes(season.status)) { %>
-        <form method="POST" action="/admin/duty/seasons/<%= season.id %>/plan">
+        <form method="POST" action="/admin/duty/seasons/<%= season.id %>/plan"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button class="btn btn-gold"><i class="bi bi-magic"></i> <%= season.status === 'draft' ? 'Regenerate draft' : 'Generate draft' %></button>
         </form>
       <% } %>
       <% if (season.status === 'draft') { %>
-        <form method="POST" action="/admin/duty/seasons/<%= season.id %>/publish">
+        <form method="POST" action="/admin/duty/seasons/<%= season.id %>/publish"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button class="btn btn-success"><i class="bi bi-send"></i> Publish and email deacons</button>
         </form>
       <% } %>
@@ -52,7 +52,7 @@
     </div>
     <div class="col-xl-5">
       <h5>Deacons <span class="small text-muted"><%= submittedCount %> of <%= people.length %> submitted</span></h5>
-      <form method="POST" action="/admin/duty/seasons/<%= season.id %>/max-shifts">
+      <form method="POST" action="/admin/duty/seasons/<%= season.id %>/max-shifts"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <div class="table-responsive">
           <table class="table table-sm bg-white shadow-sm align-middle">
             <thead><tr><th>Deacon</th><th>Submitted</th><th>Away</th><th>Shifts</th><th>Max</th></tr></thead>

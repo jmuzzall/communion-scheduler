@@ -16,7 +16,7 @@
       <% } %>
       <%= submitted ? "You've submitted; you can change your answers until the deadline." : "If you don't submit, you'll be treated as available every Sunday." %>
     </div>
-    <form method="POST" action="/duty/season/<%= season.id %>/availability">
+    <form method="POST" action="/duty/season/<%= season.id %>/availability"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <p class="small text-muted mb-2">Tick each Sunday you're <strong>away</strong>. Leave the rest unticked. Away days apply to every ministry you serve in.</p>
       <div class="row row-cols-2 row-cols-md-4 g-2 mb-3">
         <% days.forEach(d => { %>

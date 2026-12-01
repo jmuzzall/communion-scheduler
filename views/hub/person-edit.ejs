@@ -10,7 +10,7 @@
 
   <div class="card border-0 shadow-sm">
     <div class="card-body">
-      <form method="POST" action="/admin/people/<%= adding ? 'new' : p.id %>">
+      <form method="POST" action="/admin/people/<%= adding ? 'new' : p.id %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <div class="mb-3">
           <label class="form-label" for="pName">Name</label>
           <input id="pName" type="text" name="name" class="form-control" value="<%= p.name %>" required>

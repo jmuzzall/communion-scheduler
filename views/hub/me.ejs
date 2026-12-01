@@ -55,11 +55,11 @@
         <% if (d.away) { %>
           <span class="badge bg-secondary">Away</span>
           <% if (d.away.reason) { %><span class="small text-muted"><%= d.away.reason %></span><% } %>
-          <form method="POST" action="/me/away/<%= d.id %>/remove" class="ms-auto">
+          <form method="POST" action="/me/away/<%= d.id %>/remove" class="ms-auto"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <button class="btn btn-sm btn-outline-secondary">I'm available</button>
           </form>
         <% } else { %>
-          <form method="POST" action="/me/away" class="ms-auto d-flex gap-2 align-items-center">
+          <form method="POST" action="/me/away" class="ms-auto d-flex gap-2 align-items-center"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <input type="hidden" name="service_day_id" value="<%= d.id %>">
             <label class="visually-hidden" for="reason-<%= d.id %>">Reason (optional)</label>
             <input id="reason-<%= d.id %>" type="text" name="reason" class="form-control form-control-sm" placeholder="Reason (optional)" maxlength="200" style="max-width:220px;">

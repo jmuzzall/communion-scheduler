@@ -21,7 +21,7 @@
       <div class="card border-0 shadow-sm">
         <div class="card-header bg-white fw-bold"><i class="bi bi-upload"></i> Import officer roster</div>
         <div class="card-body">
-          <form method="POST" action="/admin/people/import" enctype="multipart/form-data">
+          <form method="POST" action="/admin/people/import?_csrf=<%= csrfToken %>" enctype="multipart/form-data">
             <label class="form-label small" for="rosterFile">CSV file</label>
             <input id="rosterFile" type="file" name="roster" accept=".csv,text/csv" class="form-control mb-2" required>
             <button class="btn btn-gold w-100">Preview import</button>

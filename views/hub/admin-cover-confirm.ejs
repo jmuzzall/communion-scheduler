@@ -13,7 +13,7 @@
     </ul>
   </div>
 
-  <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/cover" class="d-flex gap-2">
+  <form method="POST" action="/admin/<%= ministry %>/<%= event.id %>/cover" class="d-flex gap-2"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="covered_by" value="<%= coverName %>">
     <input type="hidden" name="confirm" value="1">
     <% positions.forEach(p => { %><input type="hidden" name="position_ids" value="<%= p.id %>"><% }) %>

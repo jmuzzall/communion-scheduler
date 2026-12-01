@@ -3,52 +3,40 @@
 <div class="d-flex align-items-center justify-content-center min-vh-100" style="background:var(--mp-cream);">
   <div class="card home-card p-4" style="max-width:420px;width:100%;">
     <div class="text-center mb-3">
-      <i class="bi bi-person-circle" style="font-size:2.5rem;color:var(--mp-navy);"></i>
+      <i class="bi bi-person-circle" style="font-size:2.5rem;color:var(--mp-navy);" aria-hidden="true"></i>
       <h3 class="home-card-title mt-2">MPC Officer Service</h3>
       <p class="text-muted small mb-0">Communion, prayer and duty deacon scheduling</p>
     </div>
     <% if (isStaging) { %><div class="alert alert-warning small py-2">Test copy: only testers can sign in.</div><% } %>
-    <% if (error) { %><div class="alert alert-danger"><%= error %></div><% } %>
+    <% if (error) { %><div class="alert alert-danger" role="alert"><%= error %></div><% } %>
 
-    <% if (step === 'email') { %>
+    <% if (step === 'signin') { %>
       <form method="POST" action="/signin">
-        <input type="hidden" name="step" value="email">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <div class="mb-3">
           <label class="form-label" for="signinEmail">Email address</label>
-          <input id="signinEmail" type="email" name="email" class="form-control" value="<%= email %>" required autofocus>
+          <input id="signinEmail" type="email" name="email" class="form-control" value="<%= email %>" required autofocus autocomplete="username">
           <div class="form-text">Use the email address the church has on file.</div>
         </div>
-        <button type="submit" class="btn btn-gold w-100">Continue</button>
-      </form>
-
-    <% } else if (step === 'password') { %>
-      <p class="text-muted">Welcome back, <strong><%= name %></strong>.</p>
-      <form method="POST" action="/signin">
-        <input type="hidden" name="step" value="password">
-        <input type="hidden" name="email" value="<%= email %>">
         <div class="mb-3">
           <label class="form-label" for="signinPassword">Password</label>
-          <input id="signinPassword" type="password" name="password" class="form-control" required autofocus>
+          <input id="signinPassword" type="password" name="password" class="form-control" autocomplete="current-password">
         </div>
         <button type="submit" class="btn btn-gold w-100">Sign in</button>
-      </form>
-      <form method="POST" action="/signin/link" class="mt-2">
-        <input type="hidden" name="email" value="<%= email %>">
-        <button type="submit" class="btn btn-link w-100">Forgot it? Email me a sign-in link</button>
-      </form>
-
-    <% } else if (step === 'first') { %>
-      <p class="text-muted">Welcome, <strong><%= name %></strong>. For your first sign-in, we'll email you a link to confirm it's you. After that you can set a password on your profile if you'd like one.</p>
-      <form method="POST" action="/signin/link">
-        <input type="hidden" name="email" value="<%= email %>">
-        <button type="submit" class="btn btn-gold w-100">Email me a sign-in link</button>
+        <button type="submit" formaction="/signin/link" class="btn btn-link w-100 mt-2">No password yet, or forgot it? Email me a sign-in link</button>
       </form>
 
     <% } else if (step === 'link_sent') { %>
-      <div class="alert alert-success mb-0">
-        <i class="bi bi-envelope-check"></i> We sent a sign-in link to <strong><%= email %></strong>. It works once and expires in 24 hours.
-      </div>
-      <a href="/signin" class="btn btn-link w-100 mt-2">Use a different email</a>
+      <div class="alert alert-success mb-0"><i class="bi bi-envelope-check" aria-hidden="true"></i> <%= notice %></div>
+      <a href="/signin" class="btn btn-link w-100 mt-2">Back to sign in</a>
+
+    <% } else if (step === 'confirm_link') { %>
+      <p class="text-center">Welcome back. Click below to finish signing in.</p>
+      <form method="POST" action="/signin/link/confirm">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="token" value="<%= token %>">
+        <button type="submit" class="btn btn-gold w-100">Sign in to MPC Officer Service</button>
+      </form>
     <% } %>
   </div>
 </div>

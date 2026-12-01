@@ -50,7 +50,7 @@
         <div class="card-header bg-white fw-bold">communion-scheduler</div>
         <div class="card-body">
           <p class="small text-muted">Upload <code>communion.db</code>. Brings in communion Sundays, assignments, "unavailable all day" marks and trades. Members not on the roster are added and listed for review. Old communion admin accounts are not copied.</p>
-          <form method="POST" action="/admin/import/communion" enctype="multipart/form-data">
+          <form method="POST" action="/admin/import/communion?_csrf=<%= csrfToken %>" enctype="multipart/form-data">
             <label class="visually-hidden" for="communionFile">communion.db file</label>
             <input id="communionFile" type="file" name="dbfile" accept=".db" class="form-control mb-2" required>
             <button class="btn btn-gold">Import communion data</button>
@@ -63,7 +63,7 @@
         <div class="card-header bg-white fw-bold">election-scheduler (duty deacons)</div>
         <div class="card-body">
           <p class="small text-muted">Upload <code>election.db</code>. Brings in the current and next duty seasons, archived seasons, blackout dates, max shifts, pending swaps and admin accounts (super admins stay administrators; other admins become duty coordinators).</p>
-          <form method="POST" action="/admin/import/election" enctype="multipart/form-data">
+          <form method="POST" action="/admin/import/election?_csrf=<%= csrfToken %>" enctype="multipart/form-data">
             <label class="visually-hidden" for="electionFile">election.db file</label>
             <input id="electionFile" type="file" name="dbfile" accept=".db" class="form-control mb-2" required>
             <button class="btn btn-gold">Import duty deacon data</button>

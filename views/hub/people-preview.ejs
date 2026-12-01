@@ -60,10 +60,10 @@
   <% } %>
 
   <div class="d-flex gap-2">
-    <form method="POST" action="/admin/people/import/confirm">
+    <form method="POST" action="/admin/people/import/confirm"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <button class="btn btn-gold" <%= added.length + updated.length === 0 ? 'disabled' : '' %>>Import <%= added.length + updated.length %> change<%= added.length + updated.length === 1 ? '' : 's' %></button>
     </form>
-    <form method="POST" action="/admin/people/import/cancel">
+    <form method="POST" action="/admin/people/import/cancel"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <button class="btn btn-outline-secondary">Cancel</button>
     </form>
   </div>

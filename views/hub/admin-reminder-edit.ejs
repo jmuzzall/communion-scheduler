@@ -12,7 +12,7 @@
     <div class="col-lg-8">
       <div class="card border-0 shadow-sm">
         <div class="card-body">
-          <form method="POST" action="/admin/<%= ministry %>/reminders<%= isNew ? '' : '/' + rule.id %>">
+          <form method="POST" action="/admin/<%= ministry %>/reminders<%= isNew ? '' : '/' + rule.id %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <div class="row g-3 mb-3">
               <div class="col-sm-6">
                 <label class="form-label" for="daysBefore">Days before Sunday</label>
@@ -49,7 +49,7 @@
         <div class="card border-0 shadow-sm mt-4">
           <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="fw-bold">Preview <span class="fw-normal small text-muted">(saved version, sample details)</span></span>
-            <form method="POST" action="/admin/<%= ministry %>/reminders/<%= rule.id %>/test">
+            <form method="POST" action="/admin/<%= ministry %>/reminders/<%= rule.id %>/test"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button class="btn btn-sm btn-outline-primary"><i class="bi bi-envelope"></i> Email me a test</button>
             </form>
           </div>

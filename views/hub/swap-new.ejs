@@ -19,7 +19,7 @@
             <% if (o.blockReason) { %><div class="small text-danger"><i class="bi bi-slash-circle"></i> Not available: <%= o.blockReason %></div><% } %>
           </div>
           <% if (!o.blockReason) { %>
-            <form method="POST" action="/swaps/propose" class="d-flex gap-2 align-items-center">
+            <form method="POST" action="/swaps/propose" class="d-flex gap-2 align-items-center"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <input type="hidden" name="my_assignment_id" value="<%= mine.id %>">
               <input type="hidden" name="their_assignment_id" value="<%= o.id %>">
               <label class="visually-hidden" for="msg-<%= o.id %>">Message (optional)</label>

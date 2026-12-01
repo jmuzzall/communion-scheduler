@@ -31,7 +31,7 @@
         <div class="card-body">
           <h5><i class="bi bi-people"></i> Duplicate? Merge</h5>
           <p class="small text-muted">For the same person entered twice. Everything above moves to the record you keep, then this one is removed. Nothing is lost.</p>
-          <form method="POST" action="/admin/people/<%= p.id %>/merge">
+          <form method="POST" action="/admin/people/<%= p.id %>/merge"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <label class="form-label small fw-bold" for="into">Keep this record</label>
             <select id="into" name="into" class="form-select mb-2" required>
               <option value="">Choose…</option>
@@ -59,7 +59,7 @@
           <h5 class="text-danger"><i class="bi bi-person-x"></i> Left the church? Delete</h5>
           <p class="small text-muted">Removes <%= p.name %> and their assignments, blackouts and swaps. Upcoming slots open up and you'll get the list to refill. Their past serving history is removed too.</p>
           <p class="small text-muted">To keep their history instead, set their Status to Inactive on the edit page<%= p.office === 'deacon' ? ' (inactive deacons stay on communion) or mark them excused from duty' : '' %>.</p>
-          <form method="POST" action="/admin/people/<%= p.id %>/delete">
+          <form method="POST" action="/admin/people/<%= p.id %>/delete"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <div class="form-check mb-3">
               <input class="form-check-input" type="checkbox" id="deleteConfirm" name="confirm" value="yes" required>
               <label class="form-check-label small" for="deleteConfirm">Permanently delete <%= p.name %>. This can't be undone.</label>

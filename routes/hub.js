@@ -12,19 +12,31 @@ const engine = require('../core/engine');
 const { emailStaff, appUrl: siteUrl } = require('../core/notify');
 const { CAMPUSES } = require('../core/schema');
 
-const MIN_PASSWORD = 8;
-const LINK_HOURS = 24;
+const security = require('../core/security');
+const { endSessionsFor } = require('../core/sessionStore');
+
+const LINK_MINUTES = 60;
+const SET_PASSWORD_WINDOW_MS = 30 * 60 * 1000; // link-only accounts can set a first password this soon after signing in
+// Compared against when the email isn't found, so a wrong email takes as long as a wrong password
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-' + crypto.randomBytes(8).toString('hex'), 10);
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// APP_URL is required on Fly (server.js), so links never come from the request's Host header there.
 function appUrl(req) {
   return process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
 }
 
-function signIn(req, person) {
-  req.session.personId = person.id;
+// A fresh session ID at every sign-in (prevents session fixation).
+function signIn(req, person, done) {
+  req.session.regenerate(err => {
+    if (err) return done(err);
+    req.session.personId = person.id;
+    req.session.signedInAt = Date.now();
+    req.session.save(done);
+  });
 }
 
 function findPerson(email) {
@@ -32,17 +44,12 @@ function findPerson(email) {
   return p && staging.isAllowed(p.email) ? p : null;
 }
 
-function notOnRosterMessage() {
-  return staging.isStaging()
-    ? 'This test copy is open to testers only.'
-    : "That email isn't on the officer roster. Use the address the church has on file, or ask an administrator.";
+function passwordProblem(password, confirm, person) {
+  return security.passwordProblem(password, confirm, person);
 }
 
-function passwordProblem(password, confirm) {
-  if (!password || password.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters.`;
-  if (confirm !== undefined && password !== confirm) return "The two passwords don't match.";
-  return null;
-}
+const SIGNIN_FAIL = "That email and password don't match. If you haven't set a password, or forgot it, use Email me a sign-in link.";
+const signinPage = (res, opts) => res.render('hub/signin', { step: 'signin', email: '', error: null, notice: null, token: null, ...opts });
 
 router.get('/', (req, res) => {
   if (!hasSuperAdmin()) return res.redirect('/setup');
@@ -65,8 +72,9 @@ router.get('/setup', (req, res) => {
   res.render('hub/setup', { error: null, values: {}, token: req.query.token || '' });
 });
 
-router.post('/setup', (req, res) => {
+router.post('/setup', (req, res, next) => {
   if (hasSuperAdmin()) return res.redirect('/signin');
+  if (!security.limits.setupByIp.hit(security.clientIp(req))) return res.status(429).send('Too many attempts. Try again in an hour.');
   if (!setupTokenOk(req.body.token)) return res.status(403).send('Setup needs the setup link from whoever deployed this app.');
   const { name, email, password, confirm, token } = req.body;
   const values = { name, email };
@@ -75,7 +83,7 @@ router.post('/setup', (req, res) => {
   if (!String(name || '').trim()) return fail('Enter your name.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return fail('Enter a valid email address.');
   if (!staging.isAllowed(cleanEmail)) return fail('On the test copy, the first administrator must be on the tester list.');
-  const problem = passwordProblem(password, confirm);
+  const problem = passwordProblem(password, confirm, { name, email: cleanEmail });
   if (problem) return fail(problem);
 
   let person = get('SELECT * FROM people WHERE email = ?', [cleanEmail]);
@@ -88,68 +96,91 @@ router.post('/setup', (req, res) => {
   }
   run("INSERT INTO role_grants (person_id, role) VALUES (?, 'super')", [person.id]);
   run('INSERT INTO audit_log (actor_person_id, action, details) VALUES (?,?,?)', [person.id, 'setup_super_admin', cleanEmail]);
-  signIn(req, person);
-  res.redirect('/admin/people?success=' + encodeURIComponent('You are set up as the first administrator. Import the officer roster to get started.'));
+  signIn(req, person, err => {
+    if (err) return next(err);
+    res.redirect('/admin/people?success=' + encodeURIComponent('You are set up as the first administrator. Import the officer roster to get started.'));
+  });
 });
 
 // ─── Sign in ───────────────────────────────────────
+// One page: email and password, or email yourself a sign-in link. Replies never reveal whether an email
+// is on the roster or has a password.
 router.get('/signin', (req, res) => {
   if (!hasSuperAdmin()) return res.redirect('/setup');
   if (req.person) return res.redirect('/me');
-  res.render('hub/signin', { step: 'email', email: '', name: '', error: null });
+  signinPage(res, {});
 });
 
-// People without a password must prove they own the address with an emailed link first;
-// they can set a password on their profile afterwards.
-router.post('/signin', (req, res) => {
-  const { step, email, password } = req.body;
+router.post('/signin', (req, res, next) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const ip = security.clientIp(req);
+  if (security.limits.passwordByIp.blocked(ip) || security.accountLocked(email)) {
+    return res.status(429).render('hub/signin', { step: 'signin', email, notice: null, token: null,
+      error: 'Too many sign-in attempts. Wait 15 minutes and try again, or use Email me a sign-in link.' });
+  }
   const person = findPerson(email);
-  const render = (s, error) => res.render('hub/signin', { step: s, email: person ? person.email : email, name: person ? person.name : '', error });
-  if (!person) return res.render('hub/signin', { step: 'email', email, name: '', error: notOnRosterMessage() });
+  const ok = bcrypt.compareSync(String(req.body.password || ''), (person && person.password_hash) || DUMMY_HASH) && !!(person && person.password_hash);
+  if (!ok) {
+    security.limits.passwordByIp.hit(ip);
+    security.recordPasswordFailure(email);
+    return signinPage(res.status(401), { email, error: SIGNIN_FAIL });
+  }
+  security.recordPasswordSuccess(email);
+  signIn(req, person, err => (err ? next(err) : res.redirect('/me')));
+});
 
-  if (step === 'email') return render(person.password_hash ? 'password' : 'first', null);
-
-  if (step === 'password') {
-    if (!person.password_hash || !bcrypt.compareSync(password || '', person.password_hash)) {
-      return render(person.password_hash ? 'password' : 'first', person.password_hash ? 'That password is incorrect. Try again, or email yourself a sign-in link.' : null);
+router.post('/signin/link', async (req, res, next) => {
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return signinPage(res, { email, error: 'Enter your email address.' });
+    if (!security.limits.linkByIp.hit(security.clientIp(req))) {
+      return signinPage(res.status(429), { email, error: 'Too many sign-in emails were requested from this network. Try again in an hour.' });
     }
-    signIn(req, person);
-    return res.redirect('/me');
-  }
-
-  render('email', null);
+    const person = findPerson(email);
+    // Per-person limit is applied silently, so the reply is the same whether or not the email is on the roster
+    if (person && security.limits.linkByEmail.hit(email)) {
+      const token = crypto.randomBytes(32).toString('hex');
+      const expires = new Date(Date.now() + LINK_MINUTES * 60 * 1000).toISOString();
+      run('UPDATE person_login_tokens SET used = 1 WHERE person_id = ? AND used = 0', [person.id]); // only the newest link works
+      run('INSERT INTO person_login_tokens (person_id, token, expires_at) VALUES (?,?,?)', [person.id, security.hashToken(token), expires]);
+      const link = `${appUrl(req)}/signin/link/${token}`;
+      await sendEmail(person.email, 'Your MPC Officer Service sign-in link',
+        `<p>Hi ${escapeHtml(person.name)},</p><p>Use this link to sign in to MPC Officer Service. It works once and expires in ${LINK_MINUTES} minutes.</p><p><a href="${link}">Sign in</a></p><p>If you didn't ask for this, you can ignore this email.</p>`,
+        `Hi ${person.name}, sign in to MPC Officer Service: ${link} (works once, expires in ${LINK_MINUTES} minutes). If you didn't ask for this, ignore this email.`);
+    }
+    signinPage(res, { step: 'link_sent', email,
+      notice: `If ${email} is on the officer roster, a sign-in link is on its way. It works once and expires in ${LINK_MINUTES} minutes. Check your spam folder if it doesn't arrive.` });
+  } catch (e) { next(e); }
 });
 
-router.post('/signin/link', async (req, res) => {
-  const person = findPerson(req.body.email);
-  if (!person) return res.render('hub/signin', { step: 'email', email: req.body.email, name: '', error: notOnRosterMessage() });
-  const token = crypto.randomBytes(32).toString('hex');
-  const expires = new Date(Date.now() + LINK_HOURS * 3600 * 1000).toISOString();
-  run('INSERT INTO person_login_tokens (person_id, token, expires_at) VALUES (?,?,?)', [person.id, token, expires]);
-  const link = `${appUrl(req)}/signin/link/${token}`;
-  await sendEmail(person.email, 'Your MPC Officer Service sign-in link',
-    `<p>Hi ${escapeHtml(person.name)},</p><p>Use this link to sign in to MPC Officer Service. It works once and expires in ${LINK_HOURS} hours.</p><p><a href="${link}">Sign in</a></p>`,
-    `Hi ${person.name}, sign in to MPC Officer Service: ${link} (works once, expires in ${LINK_HOURS} hours)`);
-  res.render('hub/signin', { step: 'link_sent', email: person.email, name: person.name, error: null });
-});
-
-router.get('/signin/link/:token', (req, res) => {
-  const row = get(`SELECT * FROM person_login_tokens WHERE token = ? AND used = 0`, [req.params.token]);
-  if (!row || new Date(row.expires_at) < new Date()) {
-    return res.render('hub/signin', { step: 'email', email: '', name: '', error: 'That sign-in link has expired or was already used. Enter your email to get a new one.' });
-  }
+function validLink(token) {
+  if (!/^[a-f0-9]{64}$/.test(String(token || ''))) return null;
+  const row = get('SELECT * FROM person_login_tokens WHERE token = ? AND used = 0', [security.hashToken(token)]);
+  if (!row || new Date(row.expires_at) < new Date()) return null;
   const person = get('SELECT * FROM people WHERE id = ?', [row.person_id]);
-  if (!person || !staging.isAllowed(person.email)) {
-    return res.render('hub/signin', { step: 'email', email: '', name: '', error: notOnRosterMessage() });
-  }
-  run('UPDATE person_login_tokens SET used = 1 WHERE id = ?', [row.id]);
-  signIn(req, person);
-  res.redirect('/me');
+  return person && staging.isAllowed(person.email) ? { row, person } : null;
+}
+const LINK_EXPIRED = 'That sign-in link has expired or was already used. Enter your email to get a new one.';
+
+// Opening the link only shows a button: email security scanners open links automatically, and must not
+// use up the link or sign anyone in.
+router.get('/signin/link/:token', (req, res) => {
+  if (!validLink(req.params.token)) return signinPage(res, { error: LINK_EXPIRED });
+  signinPage(res, { step: 'confirm_link', token: req.params.token });
 });
 
-router.get('/signout', (req, res) => {
-  req.session.destroy(() => res.redirect('/signin'));
+router.post('/signin/link/confirm', (req, res, next) => {
+  const found = validLink(req.body.token);
+  if (!found) return signinPage(res, { error: LINK_EXPIRED });
+  run('UPDATE person_login_tokens SET used = 1 WHERE id = ?', [found.row.id]);
+  security.recordPasswordSuccess(found.person.email);
+  signIn(req, found.person, err => (err ? next(err) : res.redirect('/me')));
 });
+
+router.post('/signout', (req, res) => {
+  req.session.destroy(() => { res.clearCookie('mpc.sid'); res.redirect('/signin'); });
+});
+router.get('/signout', (req, res) => res.redirect(req.person ? '/me' : '/signin')); // signing out needs the button (POST)
 
 // ─── My Sundays ────────────────────────────────────
 router.get('/me', requirePerson, (req, res) => {
@@ -215,23 +246,42 @@ router.post('/me/away/:dayId/remove', requirePerson, (req, res) => {
 });
 
 // ─── Profile ───────────────────────────────────────
+// Someone without a password signed in by emailed link; they may set one only soon after doing so.
+const canSetFirstPassword = req => !!(req.session.signedInAt && Date.now() - req.session.signedInAt < SET_PASSWORD_WINDOW_MS);
+
 router.get('/me/profile', requirePerson, (req, res) => {
-  res.render('hub/profile', { page: 'profile', campuses: CAMPUSES, success: req.query.success || null, error: null });
+  res.render('hub/profile', { page: 'profile', campuses: CAMPUSES, success: req.query.success || null, error: null,
+    hasPassword: !!req.person.password_hash, canSetFirstPassword: canSetFirstPassword(req) });
 });
 
 router.post('/me/profile', requirePerson, (req, res) => {
-  const { preferred_campus, phone, notify_email, notify_sms, new_password, confirm } = req.body;
-  if (!CAMPUSES.includes(preferred_campus)) {
-    return res.render('hub/profile', { page: 'profile', campuses: CAMPUSES, success: null, error: 'Choose McLean or Herndon.' });
-  }
+  const { preferred_campus, phone, notify_email, notify_sms, current_password, new_password, confirm } = req.body;
+  const hasPassword = !!req.person.password_hash;
+  const fail = error => res.status(400).render('hub/profile', { page: 'profile', campuses: CAMPUSES, success: null, error, hasPassword, canSetFirstPassword: canSetFirstPassword(req) });
+  if (!CAMPUSES.includes(preferred_campus)) return fail('Choose McLean or Herndon.');
+  let passwordChanged = false;
   if (new_password) {
-    const problem = passwordProblem(new_password, confirm);
-    if (problem) return res.render('hub/profile', { page: 'profile', campuses: CAMPUSES, success: null, error: problem });
+    // Changing a password needs the current one (or, with none yet, a recent emailed-link sign-in), so a
+    // borrowed or unattended session can't be turned into a permanent takeover.
+    if (hasPassword) {
+      if (security.accountLocked(req.person.email)) return fail('Too many wrong passwords. Wait 15 minutes and try again.');
+      if (!bcrypt.compareSync(String(current_password || ''), req.person.password_hash)) {
+        security.recordPasswordFailure(req.person.email);
+        return fail('Your current password is incorrect.');
+      }
+    } else if (!canSetFirstPassword(req)) {
+      return fail('To set a password, sign out, sign in again with an emailed link, then set it within 30 minutes.');
+    }
+    const problem = passwordProblem(new_password, confirm, req.person);
+    if (problem) return fail(problem);
     run('UPDATE people SET password_hash = ? WHERE id = ?', [bcrypt.hashSync(new_password, 10), req.person.id]);
+    endSessionsFor(req.person.id, req.sessionID); // signs this person out everywhere else
+    run('INSERT INTO audit_log (actor_person_id, action, details) VALUES (?,?,?)', [req.person.id, 'password_change', '{}']);
+    passwordChanged = true;
   }
   run(`UPDATE people SET preferred_campus = ?, phone = ?, notify_email = ?, notify_sms = ?, updated_at = datetime('now') WHERE id = ?`,
     [preferred_campus, String(phone || '').trim() || null, notify_email ? 1 : 0, notify_sms ? 1 : 0, req.person.id]);
-  res.redirect('/me/profile?success=' + encodeURIComponent('Profile saved.'));
+  res.redirect('/me/profile?success=' + encodeURIComponent(passwordChanged ? 'Profile saved. Your password was changed and you were signed out on other devices.' : 'Profile saved.'));
 });
 
 module.exports = router;

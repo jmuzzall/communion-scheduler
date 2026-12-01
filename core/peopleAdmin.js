@@ -55,7 +55,7 @@ function deletePerson(actor, personId) {
     }
     run('DELETE FROM swaps WHERE requester_id = ? OR target_id = ?', [p.id, p.id]);
     for (const table of ['assignments', 'unavailability', 'availability_exceptions', 'ministry_prefs', 'season_submissions',
-      'reminder_log', 'role_grants', 'person_login_tokens']) {
+      'reminder_log', 'role_grants', 'person_login_tokens', 'sessions']) {
       run(`DELETE FROM ${table} WHERE person_id = ?`, [p.id]);
     }
     run('DELETE FROM people WHERE id = ?', [p.id]);
@@ -111,6 +111,7 @@ function mergePeople(actor, fromId, intoId) {
     run("UPDATE assignment_changes SET changed_by = ? WHERE changed_by = ?", [into.id, from.id]);
     run('DELETE FROM role_grants WHERE person_id = ?', [from.id]);
     run('DELETE FROM person_login_tokens WHERE person_id = ?', [from.id]);
+    run('DELETE FROM sessions WHERE person_id = ?', [from.id]); // signs the removed record out
     run('DELETE FROM people WHERE id = ?', [from.id]);
     run('INSERT INTO audit_log (actor_person_id, action, details) VALUES (?,?,?)', [actor.id, 'person_merge', JSON.stringify({
       from: { id: from.id, name: from.name, email: from.email }, into: { id: into.id, name: into.name, email: into.email }, ...moved,

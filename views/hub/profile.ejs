@@ -17,7 +17,7 @@
             <dt class="col-5">Main location</dt><dd class="col-7"><%= person.home_campus %></dd>
           </dl>
           <p class="form-text mt-0">An administrator manages your name, email, office and main location.</p>
-          <form method="POST" action="/me/profile">
+          <form method="POST" action="/me/profile"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <div class="mb-3">
               <label class="form-label fw-bold" for="preferredCampus">Preferred campus for communion and prayer</label>
               <select id="preferredCampus" name="preferred_campus" class="form-select">
@@ -43,15 +43,26 @@
               </div>
             </div>
             <hr>
-            <div class="mb-3">
-              <label class="form-label fw-bold" for="newPassword">New password (optional)</label>
-              <input id="newPassword" type="password" name="new_password" class="form-control" minlength="8" placeholder="Leave blank to keep your current password">
-            </div>
-            <div class="mb-3">
-              <label class="form-label" for="confirmPassword">Confirm new password</label>
-              <input id="confirmPassword" type="password" name="confirm" class="form-control" minlength="8">
-              <div class="form-text">At least 8 characters.</div>
-            </div>
+            <% if (hasPassword || canSetFirstPassword) { %>
+              <% if (hasPassword) { %>
+                <div class="mb-3">
+                  <label class="form-label fw-bold" for="currentPassword">Current password</label>
+                  <input id="currentPassword" type="password" name="current_password" class="form-control" autocomplete="current-password" aria-describedby="currentHelp">
+                  <div id="currentHelp" class="form-text">Needed only to change your password.</div>
+                </div>
+              <% } %>
+              <div class="mb-3">
+                <label class="form-label fw-bold" for="newPassword"><%= hasPassword ? 'New password (optional)' : 'Set a password (optional)' %></label>
+                <input id="newPassword" type="password" name="new_password" class="form-control" minlength="8" autocomplete="new-password" placeholder="<%= hasPassword ? 'Leave blank to keep your current password' : 'Leave blank to keep signing in by email' %>">
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="confirmPassword">Confirm new password</label>
+                <input id="confirmPassword" type="password" name="confirm" class="form-control" minlength="8" autocomplete="new-password">
+                <div class="form-text">At least 8 characters, not a common password or your name. Changing it signs you out on other devices.</div>
+              </div>
+            <% } else { %>
+              <p class="small text-muted">You sign in with emailed links. To set a password, sign out, sign in again with an emailed link, then come back here within 30 minutes.</p>
+            <% } %>
             <button type="submit" class="btn btn-gold">Save profile</button>
           </form>
         </div>

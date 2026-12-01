@@ -69,7 +69,7 @@
       <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white fw-bold"><i class="bi bi-calendar-plus"></i> New season</div>
         <div class="card-body">
-          <form method="POST" action="/admin/duty/seasons">
+          <form method="POST" action="/admin/duty/seasons"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <label class="form-label small" for="sLabel">Name</label>
             <input id="sLabel" name="label" class="form-control mb-2" placeholder="Spring 2027" required>
             <div class="row g-2">
@@ -87,7 +87,7 @@
       <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white fw-bold"><i class="bi bi-star"></i> New special service</div>
         <div class="card-body">
-          <form method="POST" action="/admin/duty/specials">
+          <form method="POST" action="/admin/duty/specials"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <label class="form-label small" for="spTitle">Name</label>
             <input id="spTitle" name="title" class="form-control mb-2" placeholder="Christmas Eve 2027" required>
             <label class="form-label small" for="spDate">Service date</label>
@@ -111,7 +111,7 @@
       <div class="card border-0 shadow-sm">
         <div class="card-header bg-white fw-bold"><i class="bi bi-gear"></i> Settings</div>
         <div class="card-body">
-          <form method="POST" action="/admin/duty/settings">
+          <form method="POST" action="/admin/duty/settings"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <label class="form-label small" for="lookback">Past seasons counted for fairness</label>
             <input id="lookback" type="number" name="lookback" min="0" max="10" class="form-control mb-2" value="<%= settings.lookback %>">
             <div class="form-check mb-2">
